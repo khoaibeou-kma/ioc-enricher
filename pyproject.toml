@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ioc-enricher"
+version = "0.1.0"
+description = "Read-only IP, domain and file-hash reputation lookups for SOC triage"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = [
+    "requests~=2.34.2",
+    "python-dotenv~=1.2.4",
+    "rich~=15.0.0",
+]
+
+[project.scripts]
+ioc-enricher = "ioc_enricher.cli:main"
+
+[tool.setuptools]
+packages = ["ioc_enricher", "ioc_enricher.providers"]
+include-package-data = false

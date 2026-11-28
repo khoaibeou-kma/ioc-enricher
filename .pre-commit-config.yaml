@@ -1,0 +1,14 @@
+fail_fast: true
+repos:
+  - repo: local
+    hooks:
+      - id: check-secrets
+        name: Check staged files for API secrets
+        entry: python scripts/check_secrets.py
+        language: python
+        pass_filenames: false
+        always_run: true
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: detect-private-key
