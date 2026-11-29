@@ -10,6 +10,8 @@
 
 Install Python 3.11 or newer with pip and venv. Clone the repository using its GitHub **Code** URL or extract its source ZIP. Open a terminal in the directory containing `pyproject.toml`. The first installation normally downloads Python packages. After installation, the demo runs offline.
 
+Choose a local directory where your account can write. Create a fresh virtual environment on each machine and after moving the checkout. Python environments contain paths to their original installation. [Python virtual environments](https://docs.python.org/3/library/venv.html#how-venvs-work)
+
 **Windows (PowerShell)**
 
 ```powershell
@@ -57,21 +59,28 @@ For deployment, configure either or both variables in your secret manager and in
 **Windows (PowerShell)**
 
 ```powershell
-$credential = Read-Host 'VirusTotal credential' -AsSecureString
-$env:VT_API_KEY = [System.Net.NetworkCredential]::new('', $credential).Password
-python -m ioc_enricher 8.8.8.8
-Remove-Item Env:VT_API_KEY
-$credential.Dispose()
+& {
+    $credential = Read-Host 'VirusTotal credential' -AsSecureString
+    $previousValue = $env:VT_API_KEY
+    try {
+        $env:VT_API_KEY = [System.Net.NetworkCredential]::new('', $credential).Password
+        python -m ioc_enricher 8.8.8.8
+    } finally {
+        $env:VT_API_KEY = $previousValue
+        $credential.Dispose()
+    }
+}
 ```
 
 **Bash**
 
 ```bash
-read -r -s -p 'VirusTotal credential ' VT_API_KEY
-printf '\n'
-export VT_API_KEY
-python -m ioc_enricher 8.8.8.8
-unset VT_API_KEY
+(
+    read -r -s -p 'VirusTotal credential ' VT_API_KEY || exit 1
+    printf '\n'
+    export VT_API_KEY
+    python -m ioc_enricher 8.8.8.8
+)
 ```
 
 To use dotenv, copy the repository's `.env.example` to a private directory as `.env` and replace the placeholders in your editor. Choose a directory outside OneDrive or other shared locations and limit access to your account. Switch to that private directory and run the following opt-in command with the installed environment's Python. Existing environment variables take precedence.
@@ -127,7 +136,7 @@ One applicable provider can determine the verdict. Review provider status and ev
 
 ## Free API limits
 
-- VirusTotal Public API allows 4 requests per minute and 500 per day. Its terms prohibit use in commercial products and services. The CLI spaces attempts by 15 seconds by default and stops after 500 attempts per run, including retries. `--vt-interval SECONDS` controls spacing. Keep it at 15 seconds or longer for the free tier. Daily usage across processes or runs is tracked by VirusTotal. [VirusTotal Public API terms and limits](https://docs.virustotal.com/reference/public-vs-premium-api)
+- VirusTotal Public API allows 4 requests per minute and 500 per day. Its terms prohibit use in commercial products or services and in business workflows without new file contributions. For a business SOC deployment, confirm your plan covers read-only lookups. The CLI spaces attempts by 15 seconds by default and stops after 500 attempts per run, including retries. `--vt-interval SECONDS` controls spacing. Keep it at 15 seconds or longer for the free tier. Daily usage across processes or runs is tracked by VirusTotal. [VirusTotal Public API terms and limits](https://docs.virustotal.com/reference/public-vs-premium-api)
 - AbuseIPDB's free Standard tier allows 1,000 checks per day. [AbuseIPDB API limits](https://docs.abuseipdb.com/#api-daily-rate-limits)
 
 Both clients retry HTTP 429 up to three times. They honor `Retry-After` in seconds or as an HTTP date and otherwise use a 1, 2 and 4 second backoff. A requested delay over 24 hours defers that provider for the rest of the run. Timeouts, connection failures and HTTP errors are reported without aborting the batch.
@@ -135,10 +144,10 @@ Both clients retry HTTP 429 up to three times. They honor `Retry-After` in secon
 ## Security considerations
 
 - **External exposure.** A live request reveals your public egress IP (the address of your machine or network gateway) and the submitted indicator to the receiving provider. VirusTotal receives eligible IPs, domains and hashes. AbuseIPDB receives eligible IPs. Providers may retain or share query information according to their policies. Use live mode only for indicators approved for external disclosure. A syntactically valid domain can still identify an internal service or customer.
-- **Local filtering.** The CLI checks the IOC text before contacting a provider. It skips non-public and special-use IPs, names under local-use suffixes such as `.local` and `.internal`, and recognized hostnames that encode a non-public IP. The table and exports omit those indicator values and give the type, batch line number when available, and reason. Domain checks run locally without resolving the submitted domain.
+- **Local filtering.** The CLI checks the IOC text before contacting a provider. It skips non-public and special-use IPs, names under local-use suffixes such as `.local` and `.internal`, and recognized hostnames that encode a non-public IP. For `nip.io` and `sslip.io`, only a hostname encoding a single unambiguous public address is eligible. Other aliases under those zones are skipped. The table and exports omit those indicator values and give the type, batch line number when available, and reason. Domain checks run locally without resolving the submitted domain.
 - **Network boundaries.** Live requests use HTTPS on `www.virustotal.com` and `api.abuseipdb.com`, with certificate verification, redirects disabled, and connect and read timeouts of 5 and 15 seconds. The CLI uses direct connections and sends no telemetry.
 - **Credentials and local files.** Keys come from environment variables and travel in request headers only. The CLI omits raw HTTP exceptions, response error bodies and configured credential values from reports. It rejects dotenv files as input or output. OneDrive and similar services can sync credentials, IOC lists or reports independently of Git. Keep those files in an access-controlled, unsynced location.
-- **Input and reports.** A positional IOC can appear in shell history or process listings. Use a private batch file to keep an indicator out of the command line. UTF-8 batches are limited to 1,000,000 bytes, 1,000 IOC rows and 512 characters per line. Input files and existing output files must be regular files without symbolic or hard links. CSV cells that could be interpreted as formulas are prefixed with an apostrophe. Replacing a report requires `--force` and uses an atomic file replacement. Git ignores common report paths and extensions, with exceptions for fixtures under `examples/` and `demo/`.
+- **Input and reports.** A positional IOC can appear in shell history or process listings. Use a private batch file to keep an indicator out of the command line. UTF-8 batches are limited to 1,000,000 bytes, 1,000 IOC rows and 512 characters per line. Input files and existing output files must be regular files without symbolic or hard links. CSV cells that could be interpreted as formulas are prefixed with an apostrophe. Replacing a report requires `--force` and uses an atomic file replacement. If writing a new report fails, the CLI removes its incomplete file. Git ignores common report paths and extensions, with exceptions for fixtures under `examples/` and `demo/`.
 - **Commit checks.** The staged-content scanner flags potential API credentials without printing matches. Its allowlist covers the template placeholders and the exact public EICAR digest on its own line in the example file. A separate pre-commit hook detects private keys. See [SECURITY.md](SECURITY.md) for disclosure and credential rotation.
 
 ## Troubleshooting

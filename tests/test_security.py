@@ -221,6 +221,42 @@ def test_failed_force_replacement_preserves_previous_report(tmp_path, monkeypatc
     assert not list(tmp_path.glob(".ioc-report-*.tmp"))
 
 
+@pytest.mark.parametrize("concurrent_replacement", [False, True])
+def test_failed_new_export_removes_only_its_partial_file(tmp_path, monkeypatch, concurrent_replacement):
+    report = tmp_path / "report.json"
+    original_fdopen = os.fdopen
+
+    class FailedWriter:
+        def __init__(self, descriptor, *args, **kwargs):
+            self.stream = original_fdopen(descriptor, *args, **kwargs)
+
+        def __enter__(self):
+            return self
+
+        def fileno(self):
+            return self.stream.fileno()
+
+        def write(self, _text):
+            self.stream.write("partial")
+            self.stream.flush()
+            self.stream.close()
+            if concurrent_replacement:
+                replacement = tmp_path / "replacement.json"
+                replacement.write_text("other process", encoding="utf-8")
+                os.replace(replacement, report)
+            raise OSError("Simulated output failure")
+
+        def __exit__(self, *_args):
+            self.stream.close()
+
+    monkeypatch.setattr("ioc_enricher.output.os.fdopen", FailedWriter)
+    assert main(["--demo", "--json", str(report)]) == 2
+    if concurrent_replacement:
+        assert report.read_text(encoding="utf-8") == "other process"
+    else:
+        assert not report.exists()
+
+
 def test_runtime_never_opens_dotenv_paths(tmp_path, monkeypatch):
     def forbidden(*_args, **_kwargs):
         pytest.fail("A dotenv path reached Path.open")

@@ -58,6 +58,8 @@ def test_non_public_addresses(raw, reason):
     (ipaddress.ip_address("fd00::1").reverse_pointer, "private"),
     ("10.in-addr.arpa", "partial"), ("d.f.ip6.arpa", "partial"),
     ("10.0.0.1.nip.io", "private"), ("node-192-168-1-1.sslip.io", "private"),
+    ("c0a80101.nip.io", "private"), ("fd00--1.sslip.io", "private"),
+    ("router.fd00--1.nip.io", "unverified"), ("010.0.0.1.sslip.io", "unverified"),
 ])
 def test_local_or_embedded_address_in_domain(raw, reason):
     assert reason in non_public_reason(parse_ioc(raw))
@@ -66,7 +68,8 @@ def test_local_or_embedded_address_in_domain(raw, reason):
 @pytest.mark.parametrize("raw", [
     "8.8.8.8", "192.0.0.9", "2001:4860:4860::8888", "example.com", "notinternal.com",
     "8.8.8.8.in-addr.arpa", ipaddress.ip_address("2001:4860:4860::8888").reverse_pointer,
-    "8.8.8.8.nip.io", "internal.example.com",
+    "8.8.8.8.nip.io", "08080808.nip.io", "2001-4860-4860--8888.sslip.io",
+    "internal.example.com",
 ])
 def test_eligible_indicators(raw):
     assert non_public_reason(parse_ioc(raw)) is None

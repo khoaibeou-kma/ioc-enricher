@@ -18,6 +18,7 @@ IPV6_SPECIAL_RANGES = tuple(ipaddress.ip_network(prefix) for prefix in (
     "64:ff9b:1::/48", "100:0:0:1::/64", "2002::/16", "3fff::/20", "5f00::/16",
 ))
 LOCAL_SUFFIXES = ("local", "localhost", "internal", "home.arpa")
+ADDRESS_DNS_SUFFIXES = (".nip.io", ".sslip.io")
 
 
 @dataclass(frozen=True)
@@ -108,6 +109,23 @@ def _reverse_dns_reason(labels: list[str]) -> str | None:
     return f"reverse DNS name for a {reason}" if reason else None
 
 
+def _address_dns_reason(host: str) -> str | None:
+    """Allow an unambiguous public literal in these address-encoding DNS zones."""
+    if re.fullmatch(r"[0-9a-f]{8}", host):
+        address = ipaddress.IPv4Address(bytes.fromhex(host))
+    else:
+        for candidate in (host.replace("-", "."), host.replace("-", ":")):
+            try:
+                address = ipaddress.ip_address(candidate)
+                break
+            except ValueError:
+                continue
+        else:
+            return "unverified address-encoding DNS name"
+    reason = _ip_reason(address)
+    return f"domain name containing a {reason}" if reason else None
+
+
 def non_public_reason(ioc: IOC) -> str | None:
     """Check the canonical indicator locally, without performing DNS lookups."""
     if ioc.is_ip:
@@ -132,4 +150,7 @@ def non_public_reason(ioc: IOC) -> str | None:
             reason = _ip_reason(address)
             if reason:
                 return f"domain name containing a {reason}"
+    if ioc.value.endswith(ADDRESS_DNS_SUFFIXES):
+        host = ioc.value.rsplit(".", 2)[0]
+        return _address_dns_reason(host)
     return None

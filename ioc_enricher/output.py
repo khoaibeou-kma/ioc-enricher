@@ -150,8 +150,18 @@ def write_output(path: Path, rows: list[dict], *, format_name: str, force: bool)
             temporary.unlink(missing_ok=True)
         return
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+    created = None
     try:
         with os.fdopen(os.open(path, flags, 0o600), "w", encoding="utf-8", newline="") as stream:
+            created = os.fstat(stream.fileno())
             stream.write(document)
     except FileExistsError:
         raise InputError("Output file exists. Use --force to replace it.") from None
+    except (OSError, ValueError, KeyboardInterrupt):
+        # Preserve a report another process may have installed after this file was opened.
+        try:
+            if created is not None and os.path.samestat(created, path.lstat()):
+                path.unlink()
+        except FileNotFoundError:
+            pass
+        raise

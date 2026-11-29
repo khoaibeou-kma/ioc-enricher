@@ -9,6 +9,8 @@ from pathlib import PurePosixPath
 
 # Long runs also cover credentials longer than a SHA-256 digest.
 HEX_SECRET = re.compile(r"[0-9a-f]{32,}", re.I | re.ASCII)
+GITHUB_TOKEN = re.compile(r"(?:github_pat_|gh[pousr]_)[a-zA-Z0-9_.-]{16,}")
+PRIVATE_KEY_HEADER = re.compile(r"-----BEGIN (?:[A-Z0-9 -]+ )?PRIVATE KEY(?: BLOCK)?-----")
 KEY_ASSIGNMENT = re.compile(
     r'''\b(?:(?:[a-z0-9_]+[_-])?(?:api[_-]?key|x-apikey)["']?\s*[:=]'''
     r'''|key["']?\s*:)\s*'''
@@ -16,8 +18,9 @@ KEY_ASSIGNMENT = re.compile(
     re.I | re.ASCII,
 )
 ENV_REFERENCE = re.compile(r"\$(?:[A-Z_]\w*|\{[A-Z_]\w*\}|env:[A-Z_]\w*)|%[A-Z_]\w*%", re.I | re.ASCII)
-HTTP_HEADER = re.compile(
-    r'''(?:^|["'])\s*(?:key|x-apikey)\s*:\s*([a-z0-9_./~+%=\-]{8,})(?=$|[\s'"])''',
+UNQUOTED_VALUE = re.compile(
+    r'''(?:\b(?:[a-z0-9_-]+[_-])?api[_-]?key\s*=|(?:^|["'])\s*(?:key|x-apikey)\s*:)'''
+    r'''\s*([a-z0-9_./~+%=\-]{8,})(?=$|[\s,;#&}"'\]])''',
     re.I | re.ASCII,
 )
 PLACEHOLDER_LINES = {
@@ -38,9 +41,9 @@ def git(*args: str) -> bytes:
 
 
 def suspects(line: str) -> bool:
-    if HEX_SECRET.search(line):
+    if HEX_SECRET.search(line) or GITHUB_TOKEN.search(line) or PRIVATE_KEY_HEADER.search(line):
         return True
-    for match in HTTP_HEADER.finditer(line):
+    for match in UNQUOTED_VALUE.finditer(line):
         if not ENV_REFERENCE.fullmatch(match[1]):
             return True
     for match in KEY_ASSIGNMENT.finditer(line):
@@ -56,6 +59,10 @@ def scan_text(path: str, blob: bytes) -> list[int]:
         encoding = "utf-32"
     elif blob.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
         encoding = "utf-16"
+    elif b"\x00" in blob:
+        # ASCII credential markers can be interleaved with NULs in wide text
+        # without a byte-order mark, including strings inside binary files.
+        blob = blob.replace(b"\x00", b"")
     findings = []
     for number, line in enumerate(blob.decode(encoding, errors="replace").splitlines(), 1):
         if path == ".env.example":
@@ -100,7 +107,7 @@ def main() -> int:
                 location = f"Tracked entry {number}"
                 if lines:
                     location += f", line(s) {', '.join(map(str, lines))}"
-                print(f"{location}: possible API secret.", file=sys.stderr)
+                print(f"{location}: possible credential or private key.", file=sys.stderr)
                 findings += 1
     except (OSError, ValueError, subprocess.CalledProcessError):
         print("Secret scan could not read the Git index. Run it from an initialized repository.", file=sys.stderr)

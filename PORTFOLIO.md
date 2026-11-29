@@ -10,13 +10,13 @@ The CLI normalizes common defanged indicators and queries VirusTotal for IP addr
 
 The CLI filters non-public IP addresses and recognized internal domains before querying external services. It reads API keys from environment variables, sanitizes error messages, and includes a pre-commit check for common secret patterns. CSV export also guards against spreadsheet formula injection.
 
-Live lookups share submitted indicators and the public egress IP of the connection with the relevant provider. The offline demo uses sample data and requires neither credentials nor network access.
+Live lookups share submitted indicators and the public egress IP of the connection with the relevant provider. The offline demo uses sample data and requires neither credentials nor network access. For a business SOC, verify that the provider plan permits the intended workflow. [Free API limits and terms](README.md#free-api-limits)
 
 ## Verification
 
-The automated suite passed 166 tests on each of three configurations covering Python 3.12 and 3.14 on Windows, and Python 3.12 on Linux. The packaged wheel was installed and the offline demo was run successfully in all three environments.
+The automated suite passed 194 tests on each of four configurations covering Python 3.12 and 3.14 on Windows, and Python 3.11 and 3.12 on Linux. The packaged wheel was installed and the offline demo was run successfully in all four environments.
 
-After installing the package, run the offline demo using the following command.
+Follow the setup for your operating system and run the offline demo from the installed environment. [Installation and offline demo](README.md#install-and-try-the-offline-demo)
 
 ```sh
 ioc-enricher --demo

@@ -1,4 +1,5 @@
 import hashlib
+import sys
 from datetime import datetime, timedelta, timezone
 from email.utils import format_datetime
 from types import SimpleNamespace
@@ -104,6 +105,15 @@ def test_invalid_response(text, client_session, key, requests_mock):
     assert VirusTotal(client_session, key).lookup(parse_ioc("8.8.8.8")).status == "invalid_response"
 
 
+def test_excessive_json_nesting_is_an_isolated_provider_error(client_session, key, requests_mock):
+    depth = sys.getrecursionlimit() + 1
+    requests_mock.get(IP_URL, text="[" * depth + "]" * depth)
+    requests_mock.get(DOMAIN_URL, json={"data": {"attributes": {}}})
+    client = VirusTotal(client_session, key, interval=0)
+    assert client.lookup(parse_ioc("8.8.8.8")).status == "invalid_response"
+    assert client.lookup(parse_ioc("example.com")).status == "ok"
+
+
 def test_no_redirects_or_non_public_lookups(client_session, key, requests_mock):
     requests_mock.get(IP_URL, status_code=302, headers={"Location": "https://example.com/"})
     vt = VirusTotal(client_session, key)
@@ -115,7 +125,7 @@ def test_no_redirects_or_non_public_lookups(client_session, key, requests_mock):
 
 @pytest.mark.parametrize("raw", [
     "3fff::42", "64:ff9b::a00:1", "1.0.0.10.in-addr.arpa", "node.10.0.0.1.example",
-    "asset.internal",
+    "asset.internal", "fd00--1.nip.io", "c0a80101.sslip.io",
 ])
 def test_indicators_containing_internal_data_make_no_requests(raw, client_session, key, requests_mock):
     ioc = parse_ioc(raw)

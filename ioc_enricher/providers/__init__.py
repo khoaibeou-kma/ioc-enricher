@@ -117,7 +117,7 @@ class ProviderClient:
                     else:
                         try:
                             payload = response.json()
-                        except ValueError:
+                        except (ValueError, RecursionError):
                             return malformed_response()
                         return payload if isinstance(payload, dict) else malformed_response()
             except (requests.RequestException, ValueError) as error:
